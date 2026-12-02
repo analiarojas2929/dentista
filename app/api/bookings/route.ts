@@ -7,15 +7,10 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
   try {
-    const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    const isProduction = process.env.NODE_ENV === "production";
+    const token = isProduction ? process.env.MERCADOPAGO_ACCESS_TOKEN : process.env.MERCADOPAGO_TEST_ACCESS_TOKEN;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
-    if (!token || !appUrl) {
-      return NextResponse.json(
-        { error: "El pago online todavia no esta configurado. No se creo ninguna reserva; intentalo mas adelante o contacta a la consulta." },
-        { status: 503 },
-      );
-    }
-
+    if (!token || !appUrl) return NextResponse.json({ error: isProduction ? "El pago online todavía no está configurado. No se creó ninguna reserva; vuelve a intentarlo más adelante o contacta a la consulta." : "Configura las credenciales de prueba y la URL pública de la aplicación. No se creó ninguna reserva." }, { status: 503 });
     const body = await request.json();
     const { serviceSlug, startsAt, firstName, lastName, email, phone, acceptedPolicy } = body ?? {};
     if (
@@ -87,28 +82,19 @@ export async function POST(request: Request) {
       }),
       cache: "no-store",
     });
-    const order = await orderResponse.json();
+    const order = await orderResponse.json().catch(() => ({}));
     if (!orderResponse.ok || !order.id || !order.checkout_url) {
       console.error("Mercado Pago order creation failed", orderResponse.status, order);
-      throw new Error("Mercado Pago no pudo crear la order de pago.");
+      throw new Error("Mercado Pago no pudo crear la orden de pago.");
     }
-
     await rpc("set_payment_order", {
       p_payment_id: payment.payment_id,
       p_checkout_url: order.checkout_url,
       p_provider_order_id: order.id,
     });
-
-    return NextResponse.json({
-      checkoutUrl: order.checkout_url,
-      appointmentCode: hold.appointment_code,
-      expiresAt: hold.expires_at,
-    });
+    return NextResponse.json({ checkoutUrl: order.checkout_url, appointmentCode: hold.appointment_code, expiresAt: hold.expires_at });
   } catch (error) {
     console.error("booking checkout error", error);
-    return NextResponse.json(
-      { error: "No pudimos iniciar el pago. Revisa la disponibilidad e intentalo nuevamente." },
-      { status: 503 },
-    );
+    return NextResponse.json({ error: error instanceof Error && error.message.includes("no está configurado") ? "El servicio de reservas aún no está configurado." : "No pudimos iniciar el pago. Revisa la disponibilidad e inténtalo nuevamente." }, { status: 503 });
   }
 }

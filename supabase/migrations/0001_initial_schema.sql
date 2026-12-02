@@ -36,10 +36,25 @@ create table public.appointments (
   hold_expires_at timestamptz, admin_note text, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   check (ends_at > starts_at)
 );
--- Prevent overlapping active appointments even when requests race. Pending holds expire and must be moved to expired.
-alter table public.appointments add constraint appointments_no_overlap exclude using gist (
-  tstzrange(starts_at, ends_at, '[)') with &&
-) where (status in ('pending_payment','confirmed'));
+-- Serialize reservation writes and reject overlaps. This works on standard Supabase Postgres
+-- without requiring an exclusion constraint parser/extension in the SQL editor.
+create or replace function public.prevent_appointment_overlap()
+returns trigger language plpgsql set search_path=public,pg_temp as $$
+begin
+  if new.status in ('pending_payment','confirmed') and (new.status='confirmed' or new.hold_expires_at > now()) then
+    perform pg_advisory_xact_lock(hashtext('javier_dentista_appointments')::bigint);
+    if exists (
+      select 1 from public.appointments a
+      where a.id is distinct from new.id
+        and a.status in ('pending_payment','confirmed')
+        and (a.status='confirmed' or a.hold_expires_at > now())
+        and tstzrange(a.starts_at,a.ends_at,'[)') && tstzrange(new.starts_at,new.ends_at,'[)')
+    ) then raise exception 'appointment slot unavailable' using errcode='23P01'; end if;
+  end if;
+  return new;
+end $$;
+create trigger appointments_prevent_overlap before insert or update of starts_at,ends_at,status,hold_expires_at
+on public.appointments for each row execute function public.prevent_appointment_overlap();
 create index appointments_start_idx on public.appointments (starts_at) where status in ('pending_payment','confirmed');
 create table public.payments (
   id uuid primary key default gen_random_uuid(), appointment_id uuid not null references public.appointments(id),
