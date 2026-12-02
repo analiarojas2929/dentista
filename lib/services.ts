@@ -1,5 +1,5 @@
 export type Service = { id: string; slug: string; name: string; description: string; duration: string; deposit: number; icon: "scan" | "sparkles" | "smile" | "activity" | "clock" };
-// Demo seed values. In production these are read from Supabase `services`.
+// UI seed values; the server validates and charges the amount stored in Supabase.
 export const services: Service[] = [
   { id: "evaluation", slug: "evaluacion-dental", name: "Evaluación dental", description: "Una primera revisión para conocer tus necesidades y conversar sobre las alternativas de tratamiento.", duration: "15–30 min", deposit: 5000, icon: "scan" },
   { id: "veneer", slug: "carilla-directa", name: "Carilla directa", description: "Tratamiento estético personalizado por diente, evaluado según cada caso.", duration: "60 min / diente", deposit: 15000, icon: "sparkles" },

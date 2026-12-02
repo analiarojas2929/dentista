@@ -54,3 +54,10 @@ La app es compatible con un despliegue Next.js en Vercel. Configura variables de
 ## Pendientes de producto
 
 Confirmar con Javier: foto, biografía, formación y especialidades; contacto, dirección, horarios reales; valores finales de abono y su política de descuento; reglas de cancelación y bloques de agenda. No se han inventado esos datos. Los datos demo de servicios son editables y no contienen pacientes ficticios.
+
+## Mercado Pago: separar prueba y producción
+
+- Desarrollo utiliza exclusivamente `MERCADOPAGO_TEST_ACCESS_TOKEN` y `MERCADOPAGO_TEST_WEBHOOK_SECRET`.
+- El despliegue de producción utiliza `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` y `MERCADOPAGO_ENV=production`.
+- La URL pública (`NEXT_PUBLIC_APP_URL`) debe ser HTTPS para que Mercado Pago llegue al webhook. En desarrollo local usa un túnel HTTPS temporal y configura esa URL también en la aplicación de Mercado Pago.
+- Los Access Tokens de prueba pueden compartir prefijo con los productivos según la aplicación; no se identifican con seguridad por prefijo. Se separan por variables y por entorno de ejecución.

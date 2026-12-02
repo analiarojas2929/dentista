@@ -23,7 +23,8 @@ export async function POST(request: Request) {
   const orderId = url.searchParams.get("data.id") ?? payload?.data?.id?.toString();
   if (!orderId) return NextResponse.json({ error: "Falta el ID de la order." }, { status: 400 });
 
-  const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+  const isProduction = process.env.NODE_ENV === "production";
+  const secret = isProduction ? process.env.MERCADOPAGO_WEBHOOK_SECRET : process.env.MERCADOPAGO_TEST_WEBHOOK_SECRET;
   if (!secret) return NextResponse.json({ error: "Webhook no configurado." }, { status: 503 });
 
   const signature = request.headers.get("x-signature") ?? "";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    const token = isProduction ? process.env.MERCADOPAGO_ACCESS_TOKEN : process.env.MERCADOPAGO_TEST_ACCESS_TOKEN;
     if (!token) return NextResponse.json({ error: "Webhook no configurado." }, { status: 503 });
 
     const response = await fetch(`https://api.mercadopago.com/v1/orders/${encodeURIComponent(orderId)}`, {
