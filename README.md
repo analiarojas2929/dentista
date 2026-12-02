@@ -1,6 +1,6 @@
 # Javier Dentista
 
-Sitio de consulta y agenda dental para Chile. Este repositorio parte desde un directorio vacío y actualmente entrega una experiencia pública responsive con un flujo de solicitud **demostrativo**. No existe aún un backend operativo: el selector de horarios es una vista demo, no crea reservas y no inicia ni aprueba pagos. La confirmación real requiere completar Supabase y Mercado Pago en servidor.
+Sitio de consulta y agenda dental para Chile. La disponibilidad consulta Supabase y la integración de reservas y pagos con Mercado Pago Checkout Pro Orders está en preparación. Las reservas reales requieren aplicar todas las migraciones, configurar credenciales y webhook, y publicar la app con una URL HTTPS.
 
 ## Requisitos y ejecución
 
@@ -17,9 +17,9 @@ Abre `http://localhost:3000`. `npm run build` compila la aplicación y `npm run 
 ## Estado de implementación
 
 - **Sitio público:** portada, tratamientos, presentación con datos pendientes, pasos de reserva, contacto sin datos inventados, metadata, sitemap y robots.
-- **Demo de reserva:** servicio, fecha, horarios ilustrativos, datos mínimos, política y resumen. No se guarda ni bloquea una hora.
+- **Reserva:** selector de servicios, fecha y horarios desde Supabase; la API crea una retención atómica y prepara una order de Mercado Pago.
 - **Datos iniciales configurables:** migración SQL de servicios y esquema de negocio en `supabase/migrations/0001_initial_schema.sql`.
-- **Pendiente antes de producción:** autenticación y rutas `/admin`, consulta de disponibilidad en servidor, creación atómica de reservas, integración MP y webhook verificado, emails, políticas completas, pruebas de seguridad, contenido real y despliegue.
+- **Pendiente antes de producción:** aplicar la migración Orders, credenciales y webhook de prueba, despliegue HTTPS, autenticación y rutas `/admin`, emails, políticas finales, pruebas end-to-end y contenido real.
 
 ## Supabase
 
@@ -33,15 +33,15 @@ RLS está activado en todas las tablas. Servicios activos pueden leerse pública
 
 ## Mercado Pago Chile
 
-1. Configura una aplicación de Mercado Pago para Chile y almacena el access token solo como secreto de servidor.
-2. Crea preferencia/orden desde una ruta servidor calculando el monto desde `services.deposit_clp`; genera clave idempotente por intento y persiste el estado `pending`.
-3. Configura una URL pública de webhook. Verifica la firma según la documentación oficial vigente de Mercado Pago antes de procesar el evento; luego consulta el pago a la API del proveedor y valida estado, monto, moneda, referencia e idempotencia.
+1. Configura una aplicación de Mercado Pago para Chile con Checkout Pro y Orders API. Guarda el access token solo como secreto de servidor.
+2. La ruta servidor crea una order idempotente desde el abono almacenado en `services.deposit_clp` y persiste el estado `pending`.
+3. Configura el webhook para el evento `Order (Mercado Pago)` en una URL HTTPS pública. Verifica la firma y consulta la order a la API de Mercado Pago antes de confirmar una cita.
 4. Cambia `payments.status` y confirma la cita únicamente para pago verificado como aprobado. El retorno del navegador nunca confirma una cita. Administra eventos pendientes, rechazados, cancelados, reembolsos y reintentos.
 5. No recolectes ni almacenes datos de tarjetas.
 
-Las rutas de servidor implementadas son `POST /api/bookings`, `GET /api/availability` y `POST /api/payments/webhook`. El pago se consulta directamente a Mercado Pago desde el webhook firmado; el navegador nunca confirma una hora. Sin credenciales configuradas, el checkout se detiene sin crear una reserva.
+Las rutas de servidor implementadas son `POST /api/bookings`, `GET /api/availability` y `POST /api/payments/webhook`. La disponibilidad lee horarios desde Supabase; el pago se valida desde el webhook firmado y el navegador nunca confirma una cita por su cuenta. Sin credenciales configuradas, el checkout se detiene.
 
-Para habilitarlo, configura `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` y `NEXT_PUBLIC_APP_URL` en `.env.local` (local) y en el proveedor de despliegue. Ejecuta también `0002_prepaid_bookings.sql`. Configura `business_hours` y una fila de `dentist_settings`; sin horario definido, la API no ofrece horas. El `MERCADOPAGO_WEBHOOK_SECRET` debe ser la clave secreta de firma de Webhooks que entrega el panel de Mercado Pago.
+Para habilitarlo, configura `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` y `NEXT_PUBLIC_APP_URL` en `.env.local` y en el proveedor de despliegue. Ejecuta las migraciones `0002_prepaid_bookings.sql` y `0003_mercadopago_orders.sql`. Configura `business_hours` y una fila de `dentist_settings`; sin horarios activos, la API no ofrece horas. La URL de la app y del webhook deben ser públicas y usar HTTPS para recibir notificaciones.
 
 El abono y duración se copian a la cita al crear la retención; futuras ediciones de `services` no cambian cobros existentes. La retención vence a los 10 minutos. Un pago que se apruebe después de expirar no confirma automáticamente la cita y requiere revisión manual.
 
